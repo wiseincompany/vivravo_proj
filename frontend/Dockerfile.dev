@@ -1,0 +1,13 @@
+# 개발 모드용 Dockerfile (Hot-reload 지원)
+FROM node:20-alpine
+
+WORKDIR /app
+
+# 의존성 파일 복사 및 설치
+COPY package*.json ./
+RUN npm ci
+
+# 포트 노출
+EXPOSE 3000
+
+# 개발 서버 실행 (볼륨 마운트로 소스 코드는 외부에서 주입)

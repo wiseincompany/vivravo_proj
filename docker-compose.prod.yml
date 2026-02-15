@@ -1,0 +1,29 @@
+# 프로덕션 환경용 docker-compose 설정
+# 사용법: docker-compose -f docker-compose.yml -f docker-compose.prod.yml up
+
+services:
+  # FastAPI Backend (프로덕션 모드)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: production  # 프로덕션 스테이지 사용
+    environment:
+      - APP_ENV=production
+      - DEBUG=False
+    volumes:
+      # 프로덕션에서는 볼륨 마운트 제거 (코드는 이미 이미지에 포함됨)
+      - backend_packages:/root/.local
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4
+    restart: always
+
+  # React Frontend (프로덕션 모드 - Nginx)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile  # 프로덕션 Dockerfile 사용
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: always

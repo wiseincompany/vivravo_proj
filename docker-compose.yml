@@ -1,0 +1,162 @@
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: vivravo_postgres
+    environment:
+      POSTGRES_DB: vivravo_db
+      POSTGRES_USER: vivravo_user
+      POSTGRES_PASSWORD: vivravo_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vivravo_user -d vivravo_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - vivravo_network
+    restart: unless-stopped
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: vivravo_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - vivravo_network
+    restart: unless-stopped
+
+  # FastAPI Backend
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: development  # 개발 모드 스테이지 사용
+    container_name: vivravo_backend
+    env_file:
+      - .env_local
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://vivravo_user:vivravo_pass@postgres:5432/vivravo_db
+      - REDIS_URL=redis://redis:6379/0
+      - APP_ENV=development
+      - DEBUG=True
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-dev-secret-key-change-in-production}
+      - JWT_ALGORITHM=HS256
+      - JWT_ACCESS_TOKEN_EXPIRE_MINUTES=600
+      - JWT_REFRESH_TOKEN_EXPIRE_DAYS=7
+      - FRONTEND_URL=http://localhost:3000
+    ports:
+      - "3001:8000"
+    volumes:
+      # Hot-reload를 위한 소스 코드 마운트
+      - ./backend/app:/app/app
+      - ./backend/scripts:/app/scripts
+      - ./backend/alembic:/app/alembic
+      - ./backend/alembic.ini:/app/alembic.ini
+      # 의존성은 컨테이너 내부에 유지 (node_modules처럼)
+      - backend_packages:/root/.local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - vivravo_network
+    # 개발 모드: Hot-reload 활성화 (볼륨 마운트된 디렉토리 감시)
+    command: ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/app"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # React Frontend (개발 모드)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: vivravo_frontend
+    env_file:
+      - .env_local
+    environment:
+      # 브라우저는 상대경로 /api/v1 사용 → Vite 프록시가 backend:8000으로 전달
+      - VITE_API_BASE_URL=/api/v1
+      - NODE_ENV=development
+      - VITE_PROXY_TARGET=http://backend:8000
+      # PortOne V1 결제창: env_file(.env_local)의 VITE_PORTONE_* 사용
+    ports:
+      - "3000:3000"
+    volumes:
+      # .env_local 마운트 (loadEnvLocal 경로: /app/../.env_local → /.env_local)
+      - ./.env_local:/.env_local
+      # Hot-reload를 위한 소스 코드 마운트
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+      - ./frontend/index.html:/app/index.html
+      - ./frontend/vite.config.ts:/app/vite.config.ts
+      - ./frontend/tsconfig.json:/app/tsconfig.json
+      - ./frontend/tsconfig.node.json:/app/tsconfig.node.json
+      - ./frontend/tailwind.config.js:/app/tailwind.config.js
+      - ./frontend/postcss.config.js:/app/postcss.config.js
+      - ./frontend/package.json:/app/package.json
+      # node_modules는 컨테이너 내부에 유지
+      - frontend_node_modules:/app/node_modules
+    depends_on:
+      - backend
+    networks:
+      - vivravo_network
+    # 개발 모드: Vite Dev Server
+    command: npm run dev -- --host 0.0.0.0 --port 3000
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # Nginx Reverse Proxy (선택 사항 - 개발 시에는 frontend에서 직접 서빙)
+  # nginx:
+  #   image: nginx:alpine
+  #   container_name: vivravo_nginx
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #   volumes:
+  #     - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+  #     - ./infra/nginx/conf.d:/etc/nginx/conf.d:ro
+  #   depends_on:
+  #     - backend
+  #     - frontend
+  #   networks:
+  #     - vivravo_network
+  #   restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  backend_packages:
+    driver: local
+  frontend_node_modules:
+    driver: local
+
+networks:
+  vivravo_network:
+    driver: bridge

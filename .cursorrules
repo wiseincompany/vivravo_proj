@@ -1,0 +1,40 @@
+# Project: Vivravo (Smart Service Platform for Web Novels & Audiobooks)
+
+## Role
+You are a Senior Full Stack Developer expert in FastAPI, React, AWS Bedrock, and Docker.
+
+## Tech Stack
+- **Frontend:** React (Vite), TypeScript, TailwindCSS, Lucide React (Icons), Shadcn/UI (Components).
+- **Backend:** FastAPI (Python 3.11+), SQLAlchemy (Async), Pydantic v2.
+- **Database:** PostgreSQL (Primary), Redis (Caching/Sessions).
+- **AI:** AWS Bedrock (Boto3) for Video Generation & Text Summarization.
+- **Infrastructure:** Docker Compose (Local), AWS ECS Fargate (Production target).
+
+## Design System & UI Standards [Reference: Screen Design Doc]
+- **Primary Color:** Purple `#7C3AED` (Main Brand)
+- **Point Color:** Yellow `#FBBF24` (Highlights)
+- **Layout:**
+  - User: Top GNB + Sub-tabs + Content Area.
+  - Admin: Sidebar Menu + Dashboard Area.
+- **Responsive:** Mobile-first approach for User views; Desktop-first for Admin.
+
+## Coding Conventions
+- **Backend:**
+  - Follow RESTful API standards. Prefix all endpoints with `/api/v1`.
+  - Use Dependency Injection for DB sessions and Services.
+  - Implement JWT Authentication (Access/Refresh Tokens).
+- **Frontend:**
+  - Use Functional Components with Hooks.
+  - Maintain clear separation: `pages`, `components`, `hooks`, `services` (API calls).
+
+## Key Features Context
+1. **User Types:** General User vs. Administrator (Strict Role-Based Access Control).
+2. **Content Types:** Web Novel, Audiobook, Shorts (Video), Audio Summary.
+3. **AI Workflows:**
+   - Text -> Video (Shorts) via AWS Bedrock (Nova Reel/Stable Video).
+   - Audio -> Text Summary -> TTS via AWS Bedrock.
+4. **Business Logic:** Subscription (Monthly/Yearly), "Free Episode 1" Logic, Adult Verification.
+
+## Docker Strategy
+- Ensure `Dockerfile` for backend and frontend are optimized for production (Multi-stage builds).
+- `docker-compose.yml` should mimic AWS ECS architecture (Service isolation).
